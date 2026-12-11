@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(/spec/acceptance.md)",
+      "Edit(/data/raw/**)"
+    ],
+    "ask": [
+      "Bash(git push *)"
+    ]
+  }
+}
