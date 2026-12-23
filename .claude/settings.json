@@ -2,7 +2,19 @@
   "permissions": {
     "deny": [
       "Edit(/spec/acceptance.md)",
-      "Edit(/data/raw/**)"
+      "Edit(/data/raw/**)",
+      "Edit(/scripts/check.sh)",
+      "Edit(/.claude/scripts/**)",
+      "Edit(/.claude/settings*.json)",
+      "Edit(/.claude/agents/**)",
+      "Edit(/tests/test_prepare.py)",
+      "Bash(git * --hard*)",
+      "Bash(git clean *)",
+      "Bash(git checkout -- *)",
+      "Bash(git restore *)",
+      "Bash(git stash drop *)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)"
     ],
     "ask": [
       "Bash(git push *)"
