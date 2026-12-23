@@ -4,7 +4,8 @@
 set -u
 
 fail() { echo "❌ $1"; exit 1; }
-
+cd "$(dirname "$0")/.." || fail "リポジトリの一番上に行けない"
+[ -e .git ] || fail "リポジトリの一番上ではない"
 echo "== 1. Ruff（動かす前に分かるミス） =="
 ruff check . || fail "Ruff で問題が見つかった"
 
@@ -25,12 +26,6 @@ bad=$(git log --format='%ae' | sort -u | grep -v 'users.noreply.github.com$' || 
 if [ -n "$bad" ]; then fail "AC-06：noreply 以外のアドレスがある"; fi
 
 echo "== 5. pytest（AC-03・AC-07・AC-08） =="
-python -m pytest -q
-code=$?
-if [ "$code" -eq 5 ]; then
-  echo "（テストはまだ1本もないのでスキップ。AC-07 のテストができたら、このスキップを消す）"
-elif [ "$code" -ne 0 ]; then
-  fail "pytest が落ちた"
-fi
+python -m pytest -q -rs || fail "pytest が落ちた"
 
 echo "✅ 全部通った"
