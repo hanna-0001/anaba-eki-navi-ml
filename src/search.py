@@ -1,0 +1,57 @@
+"""推論：担当モデルで駅の穴場度を出す（AC-08、D-05・D-41〜D-43）。app.py と AC-08 のテストが呼ぶ。
+
+学習のコード（src/train.py）は import しない（D-33）。
+直線距離での絞り込みは、あとで足す。
+"""
+
+from pathlib import Path
+
+import joblib
+import pandas as pd
+import sklearn
+
+from src.features import log_price
+
+FOLDS_PATH = Path("models/land_price_folds.joblib")
+N_FOLDS = 5
+FOLDS_KEYS = ("models", "station_fold", "alpha", "feature_columns", "sklearn_version")
+
+
+class SearchError(ValueError):
+    """推論で止まる条件。メッセージにファイルのパスや例外の中身は入れない（D-11）。"""
+
+
+def load_folds(path=FOLDS_PATH) -> dict:
+    """models/land_price_folds.joblib を読み、中身がそろっているかを確かめる。"""
+    folds = joblib.load(path)
+    if not isinstance(folds, dict) or any(k not in folds for k in FOLDS_KEYS):
+        raise SearchError("担当モデルのファイルの中身が足りません")
+    if len(folds["models"]) != N_FOLDS:
+        raise SearchError(f"担当モデルが {N_FOLDS} つではありません")
+    if folds["sklearn_version"] != sklearn.__version__:
+        raise SearchError(
+            f"担当モデルを保存したときの scikit-learn（{folds['sklearn_version']}）と、今の版（{sklearn.__version__}）が違います"
+        )
+    return folds
+
+
+def station_residual_mean(station_id: str, points: pd.DataFrame, folds: dict) -> float:
+    """その駅を見ていない担当モデルで出した穴場度（実際の対数地価 − 予想 の平均）。
+
+    入力：
+      station_id: 駅ID（文字）
+      points: features.load_points で読んだ地点の表
+      folds: load_folds の中身
+    出力：
+      float。マイナスほど穴場（CLAUDE.md 15）
+    """
+    rows = points[points["station_id"] == station_id]
+    if rows.empty:
+        raise SearchError(f"駅ID {station_id} の地点がありません")
+    k = folds["station_fold"][station_id]
+    model = folds["models"][k]
+    X = rows[folds["feature_columns"]]
+    pred = model.predict(X)
+    y = log_price(rows)
+    sa = y - pred
+    return float(sa.mean())
