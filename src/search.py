@@ -10,7 +10,7 @@ import joblib
 import pandas as pd
 import sklearn
 
-from src.features import log_price
+from src.features import haversine_km, log_price
 
 FOLDS_PATH = Path("models/land_price_folds.joblib")
 N_FOLDS = 5
@@ -55,3 +55,12 @@ def station_residual_mean(station_id: str, points: pd.DataFrame, folds: dict) ->
     y = log_price(rows)
     sa = y - pred
     return float(sa.mean())
+def stations_within(base_id: str, max_km: float, stations: pd.DataFrame) -> pd.DataFrame:
+    """基準の駅から直線 max_km 以内の駅を、距離の列 km つきで返す。基準の駅も入る（D-41・D-42）。"""
+    found = stations[stations["station_id"] == base_id]
+    if found.empty:
+        raise SearchError("基準の駅が見つかりません")
+    base = found.iloc[0]
+    km = haversine_km(base["lat"], base["lon"], stations["lat"], stations["lon"])
+    with_km = stations.assign(km=km)
+    return with_km[with_km["km"] <= max_km]
