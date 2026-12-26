@@ -85,6 +85,9 @@ def rank_stations(near: pd.DataFrame, points: pd.DataFrame, folds: dict) -> pd.D
 
 def flow_label(passengers: float) -> str:
     """1日の乗降客数を、少ない・ふつう・多いの言葉にする（D-44）。"""
+    # 0. 空欄なら、ここで止まる
+    if pd.isna(passengers):
+        raise SearchError("乗降客数が空欄の駅があります")
     # 1. 2万人より少なければ、ここで終わり
     if passengers < 20000:
         return "少ない"

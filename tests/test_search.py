@@ -3,9 +3,11 @@
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from src.features import load_points
 from src.search import (
+    SearchError,
     add_labels,
     flow_label,
     load_folds,
@@ -55,3 +57,11 @@ def test_ac01_cheapest_station_is_first():
     assert ranked["residual_mean"].iloc[0] == ranked["residual_mean"].min()
     assert ranked["residual_mean"].is_monotonic_increasing
     assert ranked["rank"].tolist() == list(range(1, len(ranked) + 1))
+
+
+def test_d44_flow_label_stops_on_missing():
+    """人数が空欄の駅が来たら、「多い」と言わずに止まる（D-44）。"""
+    # 2. 止まったかを見張る
+    with pytest.raises(SearchError):
+        # 1. 空欄を渡して、言葉にしてもらう
+        flow_label(float("nan"))
