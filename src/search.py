@@ -1,7 +1,6 @@
 """推論：担当モデルで駅の穴場度を出す（AC-08、D-05・D-41〜D-43）。app.py と AC-08 のテストが呼ぶ。
 
 学習のコード（src/train.py）は import しない（D-33）。
-直線距離での絞り込みは、あとで足す。
 """
 
 from pathlib import Path
@@ -82,3 +81,27 @@ def rank_stations(near: pd.DataFrame, points: pd.DataFrame, folds: dict) -> pd.D
     ranked = scored.sort_values("residual_mean")
     # 7. 上から1、2、3と順位をつけて、外に出す
     return ranked.assign(rank=range(1, len(ranked) + 1))
+
+
+def flow_label(passengers: float) -> str:
+    """1日の乗降客数を、少ない・ふつう・多いの言葉にする（D-44）。"""
+    # 1. 2万人より少なければ、ここで終わり
+    if passengers < 20000:
+        return "少ない"
+    # 2. 残ったうち、6万人より少なければ、ここで終わり
+    if passengers < 60000:
+        return "ふつう"
+    # 3. どちらでもなければ、6万人以上
+    return "多い"
+
+
+def add_labels(ranked: pd.DataFrame, points: pd.DataFrame) -> pd.DataFrame:
+    """一覧に、人の流れの言葉と、参考値の印をつける（D-06・D-44）。"""
+    # 1. 駅ごとに、土地がいくつあるか数える
+    counts = points["station_id"].value_counts()
+    # 2. 一覧の駅の順番どおりに、その数を引いてくる
+    n_points = ranked["station_id"].map(counts)
+    # 3. 人数を1つずつ flow_label に通して、言葉にする
+    flow = ranked["passengers"].map(flow_label)
+    # 4. 2つの列をつけて外に出す。土地が2未満なら参考値（True）
+    return ranked.assign(flow=flow, is_reference=n_points < 2)
