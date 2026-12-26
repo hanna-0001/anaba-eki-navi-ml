@@ -64,3 +64,21 @@ def stations_within(base_id: str, max_km: float, stations: pd.DataFrame) -> pd.D
     km = haversine_km(base["lat"], base["lon"], stations["lat"], stations["lon"])
     with_km = stations.assign(km=km)
     return with_km[with_km["km"] <= max_km]
+
+
+def rank_stations(near: pd.DataFrame, points: pd.DataFrame, folds: dict) -> pd.DataFrame:
+    """近い駅に点数をつけ、相場より安い順に並べて順位をつける（D-43・D-44）。"""
+    # 1. 土地のデータがある駅だけ残す
+    has_points = near[near["station_id"].isin(points["station_id"])]
+    # 2. 点数を入れる、空の箱を作る
+    scores = []
+    # 3. 駅の番号を1つずつ取り出す
+    for station_id in has_points["station_id"]:
+        # 4. その駅の点数を出して、箱の後ろに足す
+        scores.append(station_residual_mean(station_id, points, folds))
+    # 5. 点数を、駅の表の横につける
+    scored = has_points.assign(residual_mean=scores)
+    # 6. 点数の小さい順（安い順）に並べる
+    ranked = scored.sort_values("residual_mean")
+    # 7. 上から1、2、3と順位をつけて、外に出す
+    return ranked.assign(rank=range(1, len(ranked) + 1))
