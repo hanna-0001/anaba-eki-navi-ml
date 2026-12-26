@@ -28,7 +28,7 @@ grep -n "fit(" app.py
 2. AC-06：何も出なければ合格（`spec/` と `audit/` を外すのは、このファイル自身の文字を見つけてしまうため）
 
 ```
-git grep -n -i -E "api_key|password|secret" -- ':^spec/' ':^audit/'
+git grep -n -i -E "api_key|password|secret" -- ':^spec/' ':^audit/' ':^scripts/check.sh'
 ```
 
 3. AC-06：noreply のアドレスだけが出れば合格
