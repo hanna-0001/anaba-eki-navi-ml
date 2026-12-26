@@ -1,0 +1,57 @@
+"""一覧のテスト（AC-01・AC-02、D-41〜D-44）。処理は src/search.py にあり、ここは呼ぶだけ（D-24）。"""
+
+from pathlib import Path
+
+import pandas as pd
+
+from src.features import load_points
+from src.search import (
+    add_labels,
+    flow_label,
+    load_folds,
+    rank_stations,
+    stations_within,
+)
+
+ROOT = Path(__file__).resolve().parent.parent
+KITASENJU = "003260"
+
+
+def load_stations() -> pd.DataFrame:
+    """駅の表を読む。駅IDは文字のまま（先頭の0を残す）。"""
+    return pd.read_csv(ROOT / "data" / "stations.csv", dtype={"station_id": str})
+
+
+def test_ac01_flow_label_boundaries():
+    """人の流れの境目は、2万人と6万人（D-44）。"""
+    assert flow_label(19999) == "少ない"
+    assert flow_label(20000) == "ふつう"
+    assert flow_label(59999) == "ふつう"
+    assert flow_label(60000) == "多い"
+
+
+def test_ac02_reference_only_when_one_point():
+    """図の1段目：参考値の印は、土地が1つの駅にだけつく（D-06）。"""
+    points = pd.DataFrame({"station_id": ["A", "B", "B"]})
+    ranked = pd.DataFrame({"station_id": ["A", "B"], "passengers": [30000, 30000]})
+    ichiran = add_labels(ranked, points)
+    assert ichiran["is_reference"].tolist() == [True, False]
+
+
+def test_ac01_near_has_base_and_no_far_station():
+    """図の2段目：基準の駅が入り、選んだ距離より遠い駅が混ざらない（D-41・D-42）。"""
+    near = stations_within(KITASENJU, 3, load_stations())
+    assert KITASENJU in near["station_id"].tolist()
+    assert near["km"].max() <= 3
+    assert len(near) == 14
+
+
+def test_ac01_cheapest_station_is_first():
+    """図の3段目：1位は、範囲内で点数が一番小さい駅（D-43・D-44）。"""
+    near = stations_within(KITASENJU, 3, load_stations())
+    points = load_points(ROOT / "data" / "land_price_points.csv")
+    folds = load_folds(ROOT / "models" / "land_price_folds.joblib")
+    ranked = rank_stations(near, points, folds)
+    assert ranked["residual_mean"].iloc[0] == ranked["residual_mean"].min()
+    assert ranked["residual_mean"].is_monotonic_increasing
+    assert ranked["rank"].tolist() == list(range(1, len(ranked) + 1))
