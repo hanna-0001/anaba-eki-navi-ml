@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# コミットの前に scripts/check.sh を動かす（D-56）。落ちたらコミットを止める
+export PATH="$PWD/.venv/bin:$PATH"
+exec bash scripts/check.sh
