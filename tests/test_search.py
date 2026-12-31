@@ -95,3 +95,17 @@ def test_ac01_tachikawa_3km():
     assert table["station_name"].iloc[0] == "日野"
     assert table["residual_mean"].iloc[0] >= 0
     assert n_unranked == 2
+
+
+def test_d43_list_scores_match_saved():
+    """一覧の各行の点数が、学習のときに保存した同じ駅の点数と一致する（D-43・AC-01・AC-08）。"""
+    stations, points, folds = _list_inputs()
+    # 1. 保存した答えを、駅IDで引ける辞書にする
+    saved = pd.read_csv(ROOT / "data" / "station_scores.csv", dtype={"station_id": str})
+    answer = dict(zip(saved["station_id"], saved["residual_mean"], strict=True))
+    # 2. アプリと同じやり方で一覧を作る
+    table, _ = make_list(KITASENJU, 10, stations, points, folds)
+    assert len(table) > 100
+    # 3. 1行ずつ、同じ駅の点数と比べる
+    for station_id, score in zip(table["station_id"], table["residual_mean"], strict=True):
+        assert score == pytest.approx(answer[station_id], abs=1e-9)
