@@ -108,3 +108,19 @@ def add_labels(ranked: pd.DataFrame, points: pd.DataFrame) -> pd.DataFrame:
     flow = ranked["passengers"].map(flow_label)
     # 4. 2つの列をつけて外に出す。土地が2未満なら参考値（True）
     return ranked.assign(flow=flow, is_reference=n_points < 2)
+
+
+def load_stations(path) -> pd.DataFrame:
+    """駅の表（data/stations.csv）を読む。駅IDは文字のまま（先頭の0を残す）。"""
+    return pd.read_csv(path, dtype={"station_id": str})
+
+
+def make_list(base_id: str, max_km: float, stations: pd.DataFrame, points: pd.DataFrame, folds: dict):
+    """一覧を作る（D-41〜D-44）。stations_within → rank_stations → add_labels の順に呼ぶ。
+
+    出力：(一覧の表, 範囲内だが土地のデータがなく順位を出せない駅の数)
+    """
+    near = stations_within(base_id, max_km, stations)
+    ranked = rank_stations(near, points, folds)
+    table = add_labels(ranked, points)
+    return table, len(near) - len(ranked)

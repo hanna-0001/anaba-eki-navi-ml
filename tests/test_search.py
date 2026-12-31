@@ -11,9 +11,11 @@ from src.search import (
     add_labels,
     flow_label,
     load_folds,
+    make_list,
     rank_stations,
     stations_within,
 )
+from src.search import load_stations as read_stations
 
 ROOT = Path(__file__).resolve().parent.parent
 KITASENJU = "003260"
@@ -65,3 +67,31 @@ def test_d44_flow_label_stops_on_missing():
     with pytest.raises(SearchError):
         # 1. 空欄を渡して、言葉にしてもらう
         flow_label(float("nan"))
+
+
+def _list_inputs():
+    stations = read_stations(ROOT / "data" / "stations.csv")
+    points = load_points(ROOT / "data" / "land_price_points.csv")
+    folds = load_folds(ROOT / "models" / "land_price_folds.joblib")
+    return stations, points, folds
+
+
+def test_ac01_kitasenju_3km():
+    """北千住・3km：一覧14行、1位は北千住、順位を出せない駅0（AC-01）。"""
+    stations, points, folds = _list_inputs()
+    table, n_unranked = make_list(KITASENJU, 3, stations, points, folds)
+    assert len(table) == 14
+    assert table["station_id"].iloc[0] == KITASENJU
+    assert n_unranked == 0
+
+
+def test_ac01_tachikawa_3km():
+    """立川・3km：一覧9行、1位は日野で相場より安くない（0以上）、順位を出せない駅2（AC-01）。"""
+    stations, points, folds = _list_inputs()
+    found = stations.loc[stations["display_name"] == "立川（中央線・南武線・青梅線）", "station_id"]
+    assert len(found) == 1
+    table, n_unranked = make_list(found.iloc[0], 3, stations, points, folds)
+    assert len(table) == 9
+    assert table["station_name"].iloc[0] == "日野"
+    assert table["residual_mean"].iloc[0] >= 0
+    assert n_unranked == 2
