@@ -1,5 +1,6 @@
 """門番：挑戦者を今のモデルとくらべて、合否を出す（AC-11〜13、D-59〜D-66）。"""
 
+import csv
 import hashlib
 import math
 import subprocess
@@ -16,6 +17,12 @@ TOP_N = 10
 ROOT = Path(__file__).resolve().parent.parent
 # 判定の結果を変えるものだけを見る（D-32）
 WATCHED = ["src", "data/land_price_points.csv", "requirements.txt"]
+# 記録の列13個（D-47）。変えるときは先に人が決める
+LOG_COLUMNS = [
+    *("judged_at", "commit", "model", "settings", "data_version"),
+    *("rmse_base", "rmse_new", "improve_pct", "folds_won", "ref_base", "ref_new"),
+    *("result", "failed_rule"),
+]
 
 
 class GateError(ValueError):
@@ -90,3 +97,20 @@ def measure(points, y, splits, oof_base, oof_new) -> dict:
         "ref_base": count_reference(points, y, oof_base),
         "ref_new": count_reference(points, y, oof_new),
     }
+
+
+def append_log(path, row) -> None:
+    """判定1回ぶんを、記録のいちばん下に1行足す。前の行は消さない（AC-12、D-32・D-47）。"""
+    path = Path(path)
+    if set(row) != set(LOG_COLUMNS):  # 1
+        raise GateError("記録の項目が13個の列と違うので、書きません")
+    is_new = not path.exists()  # 2
+    if not is_new:  # 3
+        with path.open(encoding="utf-8", newline="") as f:
+            if next(csv.reader(f), []) != LOG_COLUMNS:
+                raise GateError("今ある記録の見出しが13個の列と違うので、書きません")
+    with path.open("a", encoding="utf-8", newline="") as f:  # 4
+        writer = csv.DictWriter(f, fieldnames=LOG_COLUMNS, lineterminator="\n")
+        if is_new:  # 5
+            writer.writeheader()
+        writer.writerow(row)  # 6

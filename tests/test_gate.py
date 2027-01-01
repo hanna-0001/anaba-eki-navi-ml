@@ -1,5 +1,6 @@
 """門番のテスト（AC-11・AC-13、D-59・D-60・D-65）。正しい答えは Hana が決めた（2027-01-01）。"""
 
+import csv
 import math
 import os
 import subprocess
@@ -12,8 +13,10 @@ from sklearn.model_selection import cross_val_predict
 from src.challengers import make_hgb
 from src.features import load_points
 from src.gate import (
+    LOG_COLUMNS,
     ROOT,
     GateError,
+    append_log,
     count_reference,
     data_version,
     judge,
@@ -158,3 +161,35 @@ def test_ac11_measure_real_data():
     assert m["improve_pct"] == pytest.approx(8.72, abs=0.01)
     assert (m["folds_won"], m["ref_base"], m["ref_new"]) == (5, 0, 2)
     assert judge(m["improve_pct"], m["folds_won"], m["ref_base"], m["ref_new"]) == ("不合格", "①③")
+
+
+@pytest.fixture
+def log_row():
+    """記録1行ぶん。settings には「,」と「"」が入る。"""
+    return {name: "1" for name in LOG_COLUMNS} | {"settings": '{"alpha": 1.0, "model": "ridge"}', "failed_rule": "①③"}
+
+
+def test_ac12_append_twice(tmp_path, log_row):
+    path = tmp_path / "gate_log.csv"
+    append_log(path, log_row)
+    append_log(path, log_row)
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 3  # 見出し1行＋結果2行
+    assert lines[0] == ",".join(LOG_COLUMNS)
+    with path.open(encoding="utf-8", newline="") as f:
+        assert list(csv.DictReader(f)) == [log_row, log_row]  # 「,」が入っていても、列がずれない
+
+
+def test_d47_stops_on_other_header(tmp_path, log_row):
+    path = tmp_path / "gate_log.csv"
+    path.write_text("judged_at,commit\n", encoding="utf-8")
+    with pytest.raises(GateError):
+        append_log(path, log_row)
+    assert path.read_text(encoding="utf-8") == "judged_at,commit\n"  # 何も足していない
+
+
+def test_d47_stops_on_missing_item(tmp_path, log_row):
+    del log_row["data_version"]
+    with pytest.raises(GateError):
+        append_log(tmp_path / "gate_log.csv", log_row)
+    assert not (tmp_path / "gate_log.csv").exists()  # ファイルも作らない
