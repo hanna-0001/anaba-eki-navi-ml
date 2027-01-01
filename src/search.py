@@ -6,6 +6,7 @@
 from pathlib import Path
 
 import joblib
+import numpy as np
 import pandas as pd
 import sklearn
 
@@ -69,11 +70,11 @@ def rank_stations(near: pd.DataFrame, points: pd.DataFrame, folds: dict) -> pd.D
     """近い駅に点数をつけ、相場より安い順に並べて順位をつける（D-43・D-44）。"""
     # 1. 土地のデータがある駅だけ残す
     has_points = near[near["station_id"].isin(points["station_id"])]
-    # 2. 点数を入れる、空の箱を作る
+    # 2. 点数を入れるリストを用意する
     scores = []
-    # 3. 駅の番号を1つずつ取り出す
+    # 3. 駅IDを1つずつ取り出す
     for station_id in has_points["station_id"]:
-        # 4. その駅の点数を出して、箱の後ろに足す
+        # 4. 駅の点数を計算し、リストに追加する
         scores.append(station_residual_mean(station_id, points, folds))
     # 5. 点数を、駅の表の横につける
     scored = has_points.assign(residual_mean=scores)
@@ -110,6 +111,37 @@ def add_labels(ranked: pd.DataFrame, points: pd.DataFrame) -> pd.DataFrame:
     return ranked.assign(flow=flow, is_reference=n_points < 2)
 
 
+def cheapness_label(residual_mean: float, is_reference: bool) -> str:
+    """点数を、カードで一番大きく出す言葉にする（D-58）。"""
+    # 1. 地点が1つだけの駅は、割合を出さない
+    if is_reference:
+        return "参考値"
+    # 2. 相場との差を「割」に直す（マイナスなら相場より高い）
+    wari = (1 - np.exp(residual_mean)) * 10
+    # 3. 差が0.5割より小さい
+    if abs(wari) < 0.5:
+        return "相場とほぼ同じ"
+    # 4. 相場より高い
+    if wari < 0:
+        return "相場より高い"
+    # 5. 相場より安い。割合は四捨五入する
+    return f"相場より 約{int(wari + 0.5)}割安い"
+
+
+def add_prices(table: pd.DataFrame, points: pd.DataFrame) -> pd.DataFrame:
+    """一覧に、実際の値段と相場の値段（円/㎡）をつける（D-58）。"""
+    # 1. 地価を対数に直す
+    log_points = points.assign(log_yen=log_price(points))
+    # 2. 駅ごとに、対数地価の平均を出す
+    log_mean = log_points.groupby("station_id")["log_yen"].mean()
+    # 3. 一覧の駅の順に並べ、円に戻す
+    actual = np.exp(table["station_id"].map(log_mean))
+    # 4. 実際の値段を、相場との倍率で割って、相場を求める
+    expected = actual / np.exp(table["residual_mean"])
+    # 5. 実際の値段と相場を、一覧の列に加える
+    return table.assign(actual_yen=actual, expected_yen=expected)
+
+
 def load_stations(path) -> pd.DataFrame:
     """駅の表（data/stations.csv）を読む。駅IDは文字のまま（先頭の0を残す）。"""
     return pd.read_csv(path, dtype={"station_id": str})
@@ -122,5 +154,5 @@ def make_list(base_id: str, max_km: float, stations: pd.DataFrame, points: pd.Da
     """
     near = stations_within(base_id, max_km, stations)
     ranked = rank_stations(near, points, folds)
-    table = add_labels(ranked, points)
+    table = add_prices(add_labels(ranked, points), points)
     return table, len(near) - len(ranked)

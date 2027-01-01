@@ -1,0 +1,22 @@
+# GitHub に送るたびに、手元と同じ検査を動かす（D-14・D-64）。モデルの合格判定は動かさない
+name: check
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # 全部のコミットのアドレスを調べるため（AC-06）
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: pip install -r requirements-dev.txt
+      - run: bash scripts/check.sh
