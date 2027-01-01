@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from src.train import station_scores
+from src.train import rmse, station_scores
 
 # 合格の線（D-27：試す前に決めた。結果を見てから変えない）
 MIN_IMPROVE_PCT = 10
@@ -71,3 +71,22 @@ def count_reference(points, y, oof) -> int:
     scores = station_scores(points, y, oof)  # 1
     top = scores.sort_values(["residual_mean", "station_id"]).head(TOP_N)  # 2・3
     return int((top["n_points"] == 1).sum())  # 4・5
+
+
+def measure(points, y, splits, oof_base, oof_new) -> dict:
+    """2つの予想をくらべた数を6つ返す。合否は決めない（AC-11、D-26・D-59）。"""
+    rmse_base = rmse(y, oof_base)  # 1
+    rmse_new = rmse(y, oof_new)  # 1
+    improve_pct = (rmse_base - rmse_new) / rmse_base * 100  # 2
+    folds_won = 0  # 3
+    for _, test_idx in splits:  # 4
+        if rmse(y[test_idx], oof_new[test_idx]) < rmse(y[test_idx], oof_base[test_idx]):  # 5
+            folds_won += 1  # 6
+    return {  # 7
+        "rmse_base": rmse_base,
+        "rmse_new": rmse_new,
+        "improve_pct": improve_pct,
+        "folds_won": folds_won,
+        "ref_base": count_reference(points, y, oof_base),
+        "ref_new": count_reference(points, y, oof_new),
+    }

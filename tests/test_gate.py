@@ -17,6 +17,7 @@ from src.gate import (
     count_reference,
     data_version,
     judge,
+    measure,
     oof_predict,
     uncommitted_changes,
 )
@@ -134,3 +135,26 @@ def test_ac11_count_reference_real_data(make_model, expected):
     X, y, _ = make_xy(points)
     oof = oof_predict(make_model, X, y, make_splits(points))
     assert count_reference(points, y, oof) == expected
+
+
+def test_ac11_measure_small():
+    """5班×りんご2個。はずれは Ridge が全部0.4、挑戦者は班ごとに 0.2・0.2・0.2・0.4・0.6。"""
+    ids = np.repeat(["a", "b", "c", "d", "e"], 2)
+    y = np.zeros(10)
+    splits = [(np.flatnonzero(ids != s), np.flatnonzero(ids == s)) for s in "abcde"]
+    oof_new = np.repeat([0.2, 0.2, 0.2, 0.4, 0.6], 2)
+    m = measure(pd.DataFrame({"station_id": ids}), y, splits, np.full(10, 0.4), oof_new)
+    assert m["folds_won"] == 3  # 正しい答えは Hana が決めた
+    assert m["improve_pct"] == pytest.approx(10.56, abs=0.01)  # 全部まとめて1回で計算（班ごとの平均なら20）
+
+
+def test_ac11_measure_real_data():
+    """本物のデータ：常識つき HGB は 8.72%・5班・参考値0→2駅（計画の記録と同じ）。"""
+    points = load_points(ROOT / "data" / "land_price_points.csv")
+    X, y, _ = make_xy(points)
+    splits = make_splits(points)
+    oof_base = oof_predict(lambda: build_pipeline(1.0), X, y, splits)
+    m = measure(points, y, splits, oof_base, oof_predict(make_hgb, X, y, splits))
+    assert m["improve_pct"] == pytest.approx(8.72, abs=0.01)
+    assert (m["folds_won"], m["ref_base"], m["ref_new"]) == (5, 0, 2)
+    assert judge(m["improve_pct"], m["folds_won"], m["ref_base"], m["ref_new"]) == ("不合格", "①③")
