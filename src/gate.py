@@ -1,10 +1,15 @@
 """門番：挑戦者を今のモデルとくらべて、合否を出す（AC-11〜13、D-59〜D-66）。"""
 
 import math
+import subprocess
+from pathlib import Path
 
 # 合格の線（D-27：試す前に決めた。結果を見てから変えない）
 MIN_IMPROVE_PCT = 10
 MIN_FOLDS_WON = 4
+ROOT = Path(__file__).resolve().parent.parent
+# 判定の結果を変えるものだけを見る（D-32）
+WATCHED = ["src", "data/land_price_points.csv", "requirements.txt"]
 
 
 class GateError(ValueError):
@@ -23,3 +28,17 @@ def judge(improve_pct, folds_won, ref_base, ref_new) -> tuple[str, str]:
     if ref_new > ref_base:  # 5
         failed += "③"
     return ("不合格" if failed else "合格"), failed  # 6
+
+
+def uncommitted_changes(root=ROOT) -> str:
+    """見張る3か所の、コミットしていない変更を文字で返す。空の文字なら変更なし（AC-13、D-32）。"""
+    result = subprocess.run(  # 1
+        ["git", "status", "--porcelain", "--", *WATCHED],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:  # 2
+        raise GateError("git で変更を調べられないので、判定しません")
+    return result.stdout  # 3

@@ -1,10 +1,12 @@
 """門番のテスト（AC-11・AC-13、D-59・D-60・D-65）。正しい答えは Hana が決めた（2027-01-01）。"""
 
 import math
+import os
+import subprocess
 
 import pytest
 
-from src.gate import GateError, judge
+from src.gate import GateError, judge, uncommitted_changes
 
 
 @pytest.mark.parametrize(
@@ -25,3 +27,53 @@ def test_ac11_judge(improve_pct, folds_won, ref_base, ref_new, expected):
 def test_ac13_judge_stops_on_nan():
     with pytest.raises(GateError):  # りんごF
         judge(math.nan, 5, 0, 0)
+
+
+def _git(root, *args):
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+
+@pytest.fixture
+def empty_dir(tmp_path, monkeypatch):
+    """git の箱ではない、空のフォルダ。"""
+    # コミットの自動検査の中では GIT_... が本物のリポジトリを指すので、先に消す
+    for name in [n for n in os.environ if n.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+    return tmp_path
+
+
+@pytest.fixture
+def small_repo(empty_dir):
+    """全部コミットしてある、小さな練習用のリポジトリ。"""
+    for name in ["src/a.py", "data/land_price_points.csv", "requirements.txt", "experiments/gate_log.csv"]:
+        path = empty_dir / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("1\n", encoding="utf-8")
+    _git(empty_dir, "init")
+    _git(empty_dir, "add", ".")
+    _git(
+        empty_dir,
+        *("-c", "user.name=test", "-c", "user.email=test@users.noreply.github.com"),
+        *("-c", "commit.gpgsign=false", "commit", "-m", "test"),
+    )
+    return empty_dir
+
+
+def test_ac13_no_changes(small_repo):
+    assert uncommitted_changes(small_repo) == ""
+
+
+@pytest.mark.parametrize("name", ["src/a.py", "data/land_price_points.csv", "requirements.txt", "src/new.py"])
+def test_ac13_finds_change(small_repo, name):
+    (small_repo / name).write_text("2\n", encoding="utf-8")
+    assert name in uncommitted_changes(small_repo)
+
+
+def test_d32_ignores_gate_log(small_repo):
+    (small_repo / "experiments/gate_log.csv").write_text("2\n", encoding="utf-8")
+    assert uncommitted_changes(small_repo) == ""
+
+
+def test_ac13_stops_when_git_fails(empty_dir):
+    with pytest.raises(GateError):
+        uncommitted_changes(empty_dir)
