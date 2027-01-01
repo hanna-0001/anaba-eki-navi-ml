@@ -37,7 +37,7 @@ def test_ac01_flow_label_boundaries():
 
 
 def test_ac02_reference_only_when_one_point():
-    """図の1段目：参考値の印は、土地が1つの駅にだけつく（D-06）。"""
+    """参考値の印は、土地が1つの駅にだけつく（D-06）。"""
     points = pd.DataFrame({"station_id": ["A", "B", "B"]})
     ranked = pd.DataFrame({"station_id": ["A", "B"], "passengers": [30000, 30000]})
     ichiran = add_labels(ranked, points)
@@ -45,7 +45,7 @@ def test_ac02_reference_only_when_one_point():
 
 
 def test_ac01_near_has_base_and_no_far_station():
-    """図の2段目：基準の駅が入り、選んだ距離より遠い駅が混ざらない（D-41・D-42）。"""
+    """基準の駅が入り、選んだ距離より遠い駅が混ざらない（D-41・D-42）。"""
     near = stations_within(KITASENJU, 3, load_stations())
     assert KITASENJU in near["station_id"].tolist()
     assert near["km"].max() <= 3
@@ -53,7 +53,7 @@ def test_ac01_near_has_base_and_no_far_station():
 
 
 def test_ac01_cheapest_station_is_first():
-    """図の3段目：1位は、範囲内で点数が一番小さい駅（D-43・D-44）。"""
+    """1位は、範囲内で点数が一番小さい駅（D-43・D-44）。"""
     near = stations_within(KITASENJU, 3, load_stations())
     points = load_points(ROOT / "data" / "land_price_points.csv")
     folds = load_folds(ROOT / "models" / "land_price_folds.joblib")
@@ -64,10 +64,8 @@ def test_ac01_cheapest_station_is_first():
 
 
 def test_d44_flow_label_stops_on_missing():
-    """人数が空欄の駅が来たら、「多い」と言わずに止まる（D-44）。"""
-    # 2. 止まったかを見張る
+    """乗降客数が空欄なら、「多い」と表示せずに止まる（D-44）。"""
     with pytest.raises(SearchError):
-        # 1. 空欄を渡して、言葉にしてもらう
         flow_label(float("nan"))
 
 
@@ -113,7 +111,7 @@ def test_d43_list_scores_match_saved():
         assert score == pytest.approx(answer[station_id], abs=1e-9)
 
 def test_d58_cheapness_label():
-    """通訳さんの答えを、人が決めた正解表と比べる（AC-01・AC-02・D-58）。"""
+    """表示する言葉を、人が決めた正しい答えと比べる（AC-01・AC-02・D-58）。"""
     assert cheapness_label(np.log(0.63), False) == "相場より 約4割安い"
     assert cheapness_label(np.log(0.50), False) == "相場より 約5割安い"
     assert cheapness_label(np.log(0.97), False) == "相場とほぼ同じ"

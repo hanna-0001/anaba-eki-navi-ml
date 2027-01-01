@@ -1,4 +1,4 @@
-"""値札係のテスト（D-58）。処理は src/search.py にあり、ここは呼ぶだけ（D-24）。"""
+"""一覧に加える値段のテスト（D-58）。処理は src/search.py にあり、ここは呼ぶだけ（D-24）。"""
 
 from pathlib import Path
 

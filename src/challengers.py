@@ -1,4 +1,4 @@
-"""門番にかける挑戦者の作り方（D-61・D-62）。判定のコードは src/gate.py に置く。"""
+"""合格判定にかける挑戦者（新しいモデル）の作り方（D-61・D-62）。判定のコードは src/gate.py に置く。"""
 
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor

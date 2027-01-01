@@ -1,4 +1,4 @@
-"""門番：挑戦者を今のモデルとくらべて、合否を出す（AC-11〜13、D-59〜D-66）。"""
+"""合格判定：挑戦者（新しいモデル）を今のモデルとくらべて、合否を出す（AC-11〜13、D-59〜D-66）。"""
 
 import csv
 import hashlib
@@ -58,7 +58,7 @@ def judge(improve_pct, folds_won, ref_base, ref_new) -> tuple[str, str]:
 
 
 def uncommitted_changes(root=ROOT) -> str:
-    """見張る3か所の、コミットしていない変更を文字で返す。空の文字なら変更なし（AC-13、D-32）。"""
+    """対象の3か所の、コミットしていない変更を文字で返す。空の文字なら変更なし（AC-13、D-32）。"""
     result = subprocess.run(  # 1
         ["git", "status", "--porcelain", "--", *WATCHED],
         cwd=root,
@@ -72,7 +72,7 @@ def uncommitted_changes(root=ROOT) -> str:
 
 
 def data_version(path) -> str:
-    """中身の SHA-256 の先頭12文字。1文字でも変わると、別の印になる（D-47）。"""
+    """中身の SHA-256 の先頭12文字。1文字でも変わると、別の値になる（D-47）。"""
     data = Path(path).read_bytes()  # 1
     return hashlib.sha256(data).hexdigest()[:12]  # 2・3
 
@@ -131,7 +131,7 @@ def append_log(path, row) -> None:
 
 
 def main(args, root=ROOT) -> int:
-    """門番を1回動かす。判定できたら0（不合格でも0）、止まったら1を返す（AC-11〜13、D-63）。"""
+    """合格判定を1回動かす。判定できたら0（不合格でも0）、止まったら1を返す（AC-11〜13、D-63）。"""
     try:
         if len(args) != 1 or args[0] not in CHALLENGERS:  # 1
             raise GateError(f"挑戦者の名前を1つ書いてください：{'・'.join(CHALLENGERS)}")

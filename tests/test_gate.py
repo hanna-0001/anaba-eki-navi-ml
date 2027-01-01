@@ -1,4 +1,4 @@
-"""門番のテスト（AC-11・AC-13、D-59・D-60・D-65）。正しい答えは Hana が決めた（2027-01-01）。"""
+"""合格判定のテスト（AC-11・AC-13、D-59・D-60・D-65）。正しい答えは人が決めた（2027-01-01）。"""
 
 import csv
 import math
@@ -45,7 +45,7 @@ def test_ac11_judge(improve_pct, folds_won, ref_base, ref_new, expected):
 
 
 def test_ac13_judge_stops_on_nan():
-    with pytest.raises(GateError):  # りんごF
+    with pytest.raises(GateError):  # F：測った数に空がある
         judge(math.nan, 5, 0, 0)
 
 
@@ -55,7 +55,7 @@ def _git(root, *args):
 
 @pytest.fixture
 def empty_dir(tmp_path, monkeypatch):
-    """git の箱ではない、空のフォルダ。"""
+    """git のリポジトリではない、空のフォルダ。"""
     # コミットの自動検査の中では GIT_... が本物のリポジトリを指すので、先に消す
     for name in [n for n in os.environ if n.startswith("GIT_")]:
         monkeypatch.delenv(name)
@@ -64,7 +64,7 @@ def empty_dir(tmp_path, monkeypatch):
 
 @pytest.fixture
 def small_repo(empty_dir):
-    """全部コミットしてある、小さな練習用のリポジトリ。"""
+    """全部コミットしてある、小さなテスト用のリポジトリ。"""
     for name in ["src/a.py", "data/land_price_points.csv", "requirements.txt", "experiments/gate_log.csv"]:
         path = empty_dir / name
         path.parent.mkdir(exist_ok=True)
@@ -101,12 +101,12 @@ def test_ac13_stops_when_git_fails(empty_dir):
 
 def test_d47_data_version_follows_content(tmp_path):
     first, renamed, changed = tmp_path / "a.csv", tmp_path / "b.csv", tmp_path / "c.csv"
-    first.write_text("ringo,100\n", encoding="utf-8")
-    renamed.write_text("ringo,100\n", encoding="utf-8")
-    changed.write_text("ringo,101\n", encoding="utf-8")
+    first.write_text("001,100\n", encoding="utf-8")
+    renamed.write_text("001,100\n", encoding="utf-8")
+    changed.write_text("001,101\n", encoding="utf-8")
     assert len(data_version(first)) == 12
-    assert data_version(first) == data_version(renamed)  # 名前だけちがう → 同じ印
-    assert data_version(first) != data_version(changed)  # 1文字ちがう → 別の印
+    assert data_version(first) == data_version(renamed)  # 名前だけちがう → 同じ値
+    assert data_version(first) != data_version(changed)  # 1文字ちがう → 別の値
 
 
 @pytest.mark.parametrize("make_model", [lambda: build_pipeline(1.0), make_hgb], ids=["ridge", "hgb"])
@@ -143,13 +143,13 @@ def test_ac11_count_reference_real_data(make_model, expected):
 
 
 def test_ac11_measure_small():
-    """5班×りんご2個。はずれは Ridge が全部0.4、挑戦者は班ごとに 0.2・0.2・0.2・0.4・0.6。"""
+    """5つの班に2地点ずつ。誤差は Ridge が全部0.4、挑戦者は班ごとに 0.2・0.2・0.2・0.4・0.6。"""
     ids = np.repeat(["a", "b", "c", "d", "e"], 2)
     y = np.zeros(10)
     splits = [(np.flatnonzero(ids != s), np.flatnonzero(ids == s)) for s in "abcde"]
     oof_new = np.repeat([0.2, 0.2, 0.2, 0.4, 0.6], 2)
     m = measure(pd.DataFrame({"station_id": ids}), y, splits, np.full(10, 0.4), oof_new)
-    assert m["folds_won"] == 3  # 正しい答えは Hana が決めた
+    assert m["folds_won"] == 3  # 正しい答えは人が決めた
     assert m["improve_pct"] == pytest.approx(10.56, abs=0.01)  # 全部まとめて1回で計算（班ごとの平均なら20）
 
 
@@ -199,7 +199,7 @@ def test_d47_stops_on_missing_item(tmp_path, log_row):
 
 @pytest.fixture
 def gate_repo(small_repo):
-    """本物の土地の表が入った、練習用のリポジトリ。記録はまだない。"""
+    """本物の地点の表が入った、テスト用のリポジトリ。記録はまだない。"""
     shutil.copy(ROOT / "data" / "land_price_points.csv", small_repo / "data")
     _git(small_repo, "rm", "-q", "--cached", "experiments/gate_log.csv")
     (small_repo / "experiments" / "gate_log.csv").unlink()

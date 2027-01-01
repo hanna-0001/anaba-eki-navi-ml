@@ -122,7 +122,6 @@ def fit_fold_models(X, y, groups, splits, alpha):
       station_fold: dict[str, int]。splits[k] の test_idx に入る駅ID → k
       oof_pred: ndarray。長さ＝地点数。oof_pred[test_idx] = models[k].predict(X.iloc[test_idx])
     """
-    # TODO(human): GroupKFold の5つの班で fit するループ
     models = []
     station_fold = {}
     oof_pred =np.full(len(X) , np.nan)# 予測値を格納する配列を初期化

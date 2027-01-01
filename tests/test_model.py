@@ -1,8 +1,4 @@
-"""モデルのテスト（AC-03・AC-08、D-03・D-05・D-14・D-43）。処理は src/ にあり、ここは呼ぶだけ（D-24）。
-
-TODO(human)（train.fit_fold_models・search.station_residual_mean）が残っている間は、
-保存したファイルや担当モデルに頼るテストは落ちたままになる（skip しない、と決めた）。
-"""
+"""モデルのテスト（AC-03・AC-08、D-03・D-05・D-14・D-43）。処理は src/ にあり、ここは呼ぶだけ（D-24）。"""
 
 from pathlib import Path
 
