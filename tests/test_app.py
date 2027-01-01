@@ -109,3 +109,16 @@ def test_ac01_app_passengers():
     assert "高田馬場" in cards[0] and "1日の乗り降り 約81万人（多い）" in cards[0]
     assert "東長崎" in cards[1] and "1日の乗り降り 約2.6万人（ふつう）" in cards[1]
     assert "沼袋" in cards[2] and "1日の乗り降り 約1.8万人（少ない）" in cards[2]
+
+
+def test_d41_typed_name_comes_first():
+    """駅名を打って Enter を押すと、一番上の駅が選ばれる。どの駅名でも、一番上は同じ名前の駅になる（D-41）。"""
+    box = _start().selectbox[0]
+    mode = box.proto.DESCRIPTOR.fields_by_name["filter_mode"].enum_type.values_by_number[box.proto.filter_mode]
+    assert mode.name.endswith("PREFIX")  # はじめの文字で探す
+    labels = list(box.options)
+    assert len(labels) == 557
+    for name in {label.split("（")[0] for label in labels}:
+        first = next(label for label in labels if label.startswith(name))
+        assert first.split("（")[0] == name
+    assert next(label for label in labels if label.startswith("新宿")).startswith("新宿（")

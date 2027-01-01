@@ -139,13 +139,15 @@ with main:
 
     # 2. 入力（D-41）
     names = dict(zip(stations["station_id"], stations["display_name"], strict=True))
+    # 駅名の順にすると、打った名前とぴったり同じ駅が一番上に来る（「新宿」→ 新宿、新宿三丁目、…）
+    options = stations.sort_values(["station_name", "station_id"])["station_id"].tolist()
     base_id = st.selectbox(
         "基準の駅",
-        options=stations["station_id"].tolist(),
+        options=options,
         index=None,
         format_func=lambda sid: names[sid],
-        placeholder="駅名を入れて探せます",
-        filter_mode="contains",
+        placeholder="駅名を、はじめの文字から入れて探せます",
+        filter_mode="prefix",  # 途中の文字も探すと、「新宿」で「東村山（…新宿線…）」が選ばれる
     )
     max_km = st.radio(
         "直線距離",
