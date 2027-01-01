@@ -2,13 +2,27 @@
 
 import csv
 import hashlib
+import json
 import math
 import subprocess
+import sys
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
+import sklearn
 
-from src.train import rmse, station_scores
+from src.challengers import CHALLENGERS
+from src.features import DataError, load_points
+from src.train import (
+    TrainError,
+    build_pipeline,
+    choose_alpha,
+    make_splits,
+    make_xy,
+    rmse,
+    station_scores,
+)
 
 # 合格の線（D-27：試す前に決めた。結果を見てから変えない）
 MIN_IMPROVE_PCT = 10
@@ -114,3 +128,49 @@ def append_log(path, row) -> None:
         if is_new:  # 5
             writer.writeheader()
         writer.writerow(row)  # 6
+
+
+def main(args, root=ROOT) -> int:
+    """門番を1回動かす。判定できたら0（不合格でも0）、止まったら1を返す（AC-11〜13、D-63）。"""
+    try:
+        if len(args) != 1 or args[0] not in CHALLENGERS:  # 1
+            raise GateError(f"挑戦者の名前を1つ書いてください：{'・'.join(CHALLENGERS)}")
+        changes = uncommitted_changes(root)  # 2
+        if changes:
+            raise GateError(f"コミットしていない変更があるので、判定しません\n{changes}")
+        points_csv = root / "data" / "land_price_points.csv"
+        points = load_points(points_csv)  # 3
+        X, y, _ = make_xy(points)
+        splits = make_splits(points)
+        alpha, _, _ = choose_alpha(X, y, splits)  # 4
+        make_new = CHALLENGERS[args[0]]
+        oof_base = oof_predict(lambda: build_pipeline(alpha), X, y, splits)  # 5
+        oof_new = oof_predict(make_new, X, y, splits)
+        m = measure(points, y, splits, oof_base, oof_new)  # 6
+        result, failed = judge(m["improve_pct"], m["folds_won"], m["ref_base"], m["ref_new"])  # 7
+        git = ["git", "rev-parse", "--short", "HEAD"]
+        commit = subprocess.run(git, cwd=root, capture_output=True, text=True, check=True).stdout.strip()
+        new = make_new()[-1]
+        settings = {"base": "Ridge", "alpha": alpha, "new": type(new).__name__, "params": new.get_params()}
+        row = {  # 8
+            **m,
+            "judged_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "commit": commit,
+            "model": args[0],
+            "settings": json.dumps({**settings, "sklearn": sklearn.__version__}, sort_keys=True),
+            "data_version": data_version(points_csv),
+            "result": result,
+            "failed_rule": failed,
+        }
+        append_log(root / "experiments" / "gate_log.csv", row)  # 9
+    except (GateError, DataError, TrainError) as e:  # 10
+        print(f"止まりました：{e}", file=sys.stderr)
+        return 1
+    print(f"{result} {failed}")  # 11
+    print(f"RMSE {m['rmse_base']:.4f} → {m['rmse_new']:.4f}（{m['improve_pct']:.2f}% 改善）")
+    print(f"勝った班 {m['folds_won']}/{len(splits)}、上位{TOP_N}駅の参考値 {m['ref_base']} → {m['ref_new']}駅")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

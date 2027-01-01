@@ -3,6 +3,7 @@
 import csv
 import math
 import os
+import shutil
 import subprocess
 
 import numpy as np
@@ -20,6 +21,7 @@ from src.gate import (
     count_reference,
     data_version,
     judge,
+    main,
     measure,
     oof_predict,
     uncommitted_changes,
@@ -193,3 +195,51 @@ def test_d47_stops_on_missing_item(tmp_path, log_row):
     with pytest.raises(GateError):
         append_log(tmp_path / "gate_log.csv", log_row)
     assert not (tmp_path / "gate_log.csv").exists()  # ファイルも作らない
+
+
+@pytest.fixture
+def gate_repo(small_repo):
+    """本物の土地の表が入った、練習用のリポジトリ。記録はまだない。"""
+    shutil.copy(ROOT / "data" / "land_price_points.csv", small_repo / "data")
+    _git(small_repo, "rm", "-q", "--cached", "experiments/gate_log.csv")
+    (small_repo / "experiments" / "gate_log.csv").unlink()
+    _git(small_repo, "add", "data")
+    _git(
+        small_repo,
+        *("-c", "user.name=test", "-c", "user.email=test@users.noreply.github.com"),
+        *("-c", "commit.gpgsign=false", "commit", "-m", "data"),
+    )
+    return small_repo
+
+
+def _read_log(root):
+    with (root / "experiments" / "gate_log.csv").open(encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def test_ac12_main_twice_real_data(gate_repo):
+    """本物のデータで2回：不合格でも番号は0。2行残り、時刻のほかは同じ。"""
+    assert main(["hgb"], gate_repo) == 0
+    assert main(["hgb"], gate_repo) == 0
+    first, second = _read_log(gate_repo)
+    assert (first["result"], first["failed_rule"], first["folds_won"]) == ("不合格", "①③", "5")
+    assert all(first[name] for name in LOG_COLUMNS)  # 空欄がない
+    del first["judged_at"], second["judged_at"]
+    assert first == second
+
+
+def test_ac13_main_stops_on_change(gate_repo):
+    (gate_repo / "src" / "a.py").write_text("2\n", encoding="utf-8")
+    assert main(["hgb"], gate_repo) == 1
+    assert not (gate_repo / "experiments" / "gate_log.csv").exists()
+
+
+def test_ac13_main_stops_on_nan(gate_repo, monkeypatch):
+    monkeypatch.setattr("src.gate.oof_predict", lambda make_model, X, y, splits: np.full(len(y), np.nan))
+    assert main(["hgb"], gate_repo) == 1
+    assert not (gate_repo / "experiments" / "gate_log.csv").exists()
+
+
+@pytest.mark.parametrize("args", [[], ["nai"], ["hgb", "hgb"]])
+def test_ac13_main_stops_on_wrong_name(gate_repo, args):
+    assert main(args, gate_repo) == 1
