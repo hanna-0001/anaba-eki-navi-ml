@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from src.gate import GateError, judge, uncommitted_changes
+from src.gate import GateError, data_version, judge, uncommitted_changes
 
 
 @pytest.mark.parametrize(
@@ -77,3 +77,13 @@ def test_d32_ignores_gate_log(small_repo):
 def test_ac13_stops_when_git_fails(empty_dir):
     with pytest.raises(GateError):
         uncommitted_changes(empty_dir)
+
+
+def test_d47_data_version_follows_content(tmp_path):
+    first, renamed, changed = tmp_path / "a.csv", tmp_path / "b.csv", tmp_path / "c.csv"
+    first.write_text("ringo,100\n", encoding="utf-8")
+    renamed.write_text("ringo,100\n", encoding="utf-8")
+    changed.write_text("ringo,101\n", encoding="utf-8")
+    assert len(data_version(first)) == 12
+    assert data_version(first) == data_version(renamed)  # 名前だけちがう → 同じ印
+    assert data_version(first) != data_version(changed)  # 1文字ちがう → 別の印

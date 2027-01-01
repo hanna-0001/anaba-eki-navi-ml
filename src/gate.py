@@ -1,5 +1,6 @@
 """門番：挑戦者を今のモデルとくらべて、合否を出す（AC-11〜13、D-59〜D-66）。"""
 
+import hashlib
 import math
 import subprocess
 from pathlib import Path
@@ -42,3 +43,9 @@ def uncommitted_changes(root=ROOT) -> str:
     if result.returncode != 0:  # 2
         raise GateError("git で変更を調べられないので、判定しません")
     return result.stdout  # 3
+
+
+def data_version(path) -> str:
+    """中身の SHA-256 の先頭12文字。1文字でも変わると、別の印になる（D-47）。"""
+    data = Path(path).read_bytes()  # 1
+    return hashlib.sha256(data).hexdigest()[:12]  # 2・3
