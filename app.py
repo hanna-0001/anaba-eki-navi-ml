@@ -5,13 +5,14 @@
 """
 
 import logging
+from html import escape
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
 from src.features import load_points
-from src.search import load_folds, load_stations, make_list
+from src.search import cheapness_label, load_folds, load_stations, make_list
 
 ROOT = Path(__file__).resolve().parent
 STATIONS_CSV = ROOT / "data" / "stations.csv"
@@ -20,12 +21,25 @@ FOLDS_PATH = ROOT / "models" / "land_price_folds.joblib"
 
 DISTANCES_KM = [2, 3, 5, 10]
 DEFAULT_KM_INDEX = 1  # 3km
+FIRST_CARDS = 10  # 最初に見せる枚数。残りは押すと開く（10km では295駅になることがある）
+CARD_CSS = """<style>
+.card{border:1px solid #d5ddd9;border-radius:12px;padding:14px 16px;margin-bottom:12px}
+.card .row{display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.card .name{font-size:18px;font-weight:700}
+.card .rank{white-space:nowrap}
+.card .big{font-size:24px;font-weight:700;margin:6px 0}
+.card .cheap{color:#b4500f}
+.card .ref{font-size:15px;margin:8px 0}
+.card .bar{height:12px;border-radius:6px;background:#eceff0;margin:2px 0 8px}
+.card .bar div{height:12px;border-radius:6px}
+.card .sub{font-size:14px}
+</style>"""
 ERROR_MESSAGE = "ただいま表示できません。時間をおいて、もう一度お試しください。"
 NOT_CHEAP_MESSAGE = (
     "この範囲には、相場より安い駅が見つかりませんでした。相場に近い順に並べています。距離を広げると、見つかることがあります。"
 )
 EMPTY_MESSAGE = "この範囲には、順位を出せる駅がありません。距離を広げてください。"
-ORDER_NOTE = "相場（人の流れ・都心からの距離・用途が似た土地の値段の予想）より安い順に並べています。"
+ORDER_NOTE = "相場（乗り降りの人数・都心からの距離・用途が似た土地の値段の予想）より安い順に並べています。"
 
 logger = logging.getLogger(__name__)
 
@@ -45,32 +59,62 @@ def cached_folds() -> dict:
     return load_folds(FOLDS_PATH)
 
 
-def to_display(table: pd.DataFrame) -> pd.DataFrame:
-    """一覧を、画面に出す5列の文字にする（並びは make_list のまま）。"""
-    n = len(table)
-    return pd.DataFrame(
-        {
-            "順位": [f"{n}駅中{r}位" for r in table["rank"]],
-            "駅名": table["display_name"].tolist(),
-            "直線距離": [f"{km:.1f}km" for km in table["km"]],
-            "人の流れ": table["flow"].tolist(),
-            "参考値": ["参考値" if ref else "" for ref in table["is_reference"]],
-        }
+def man_yen(yen: float) -> str:
+    """円を「約190万円」の形にする。上から2けたに丸める（細かい数字は正確に見えすぎる、D-58）。"""
+    return f"約{float(f'{yen / 10000:.2g}'):,.0f}万円/㎡"
+
+
+def man_nin(passengers: float) -> str:
+    """人数を「約2.6万人」の形にする。上から2けたに丸める。1万人より少なければ「約8,100人」。"""
+    rounded = float(f"{passengers:.2g}")
+    if rounded < 10000:
+        return f"約{rounded:,.0f}人"
+    return f"約{rounded / 10000:g}万人"
+
+
+def bar(name: str, yen: float, longest: float, color: str) -> str:
+    """値段1つ分の、名前・金額・バー。長いほうを100%にする。"""
+    return (
+        f'<div class="row"><span>{name}</span><span>{man_yen(yen)}</span></div>'
+        f'<div class="bar"><div style="width:{yen / longest * 100:.0f}%;background:{color}"></div></div>'
+    )
+
+
+def card_html(row, n: int) -> str:
+    """駅1つ分のカード（D-58）。計算済みの行を文字にするだけ。"""
+    label = cheapness_label(row.residual_mean, row.is_reference)
+    if row.is_reference:
+        body = '<div class="ref">参考値：土地のデータが1つだけなので、割合は出していません</div>'
+    else:
+        longest = max(row.actual_yen, row.expected_yen)
+        style = "big cheap" if "安い" in label else "big"
+        body = (
+            f'<div class="{style}">{label}</div>'
+            + bar("実際の土地の値段", row.actual_yen, longest, "#146c54")
+            + bar("似た条件の相場", row.expected_yen, longest, "#8fa39b")
+        )
+    return (
+        f'<div class="card"><div class="row"><span class="name">{escape(row.display_name)}</span>'
+        f'<span class="rank">{n}駅中{row.rank}位</span></div>{body}'
+        f'<div class="sub">直線 {row.km:.1f}km ・ 1日の乗り降り {man_nin(row.passengers)}（{row.flow}）</div></div>'
     )
 
 
 # ---- いつも出すもの ----
 st.title("穴場駅ナビ")
-st.markdown(
-    "- 候補の駅を広げるためのツールです。出店先を決めるものではありません。\n"
-    "- 距離は直線です。電車での近さとは違うことがあります。\n"
-    "- 人の流れは1日の乗降客数です。乗換客を含む場合があります。\n"
-    "- 現地で確かめること：①前の道の人通り ②狙う客層がいるか ③競合の店"
-)
+st.write("似た条件の土地より安い駅を見つけて、出店の候補を広げるツールです。")
 
 main = st.container()  # 入力と一覧の場所。出典より先に作り、あとで中身を入れる
 
 st.divider()
+st.markdown(
+    "**使うときの注意**\n"
+    "- 出店先を決めるものではありません。\n"
+    "- 相場はこのアプリの予想で、1.8倍ほどずれることがあります。安い理由までは分かりません。\n"
+    "- 距離は直線です。電車での近さとは違うことがあります。\n"
+    "- 1日の乗り降りは、乗った数と降りた数の合計です。同じ人が降りて、また乗ると2人分になります。乗換客を含む場合があります。\n"
+    "- 現地で確かめること：①前の道の人通り ②狙う客層がいるか ③競合の店"
+)
 st.caption(
     "データの出典\n\n"
     "- 「国土数値情報（駅別乗降客数データ）」（国土交通省）"
@@ -118,6 +162,7 @@ with main:
     made = False
     try:
         table, n_unranked = make_list(base_id, max_km, stations, points, folds)
+        cards = [card_html(row, len(table)) for row in table.itertuples()]
         made = True
     except Exception:
         logger.exception("一覧を作れませんでした")
@@ -133,7 +178,9 @@ with main:
             st.info(NOT_CHEAP_MESSAGE)
         else:
             st.caption(ORDER_NOTE)
-        st.table(to_display(table), hide_index=True)
-        st.caption("参考値＝土地のデータが1つだけの駅")
+        st.html(CARD_CSS + "".join(cards[:FIRST_CARDS]))
+        if len(cards) > FIRST_CARDS:
+            with st.expander(f"{FIRST_CARDS + 1}位から下も見る（{len(cards) - FIRST_CARDS}駅）"):
+                st.html(CARD_CSS + "".join(cards[FIRST_CARDS:]))
     if n_unranked >= 1:
         st.caption(f"データがなく順位を出せない駅：{n_unranked}駅")

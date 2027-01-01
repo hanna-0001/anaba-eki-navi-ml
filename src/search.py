@@ -6,6 +6,7 @@
 from pathlib import Path
 
 import joblib
+import numpy as np
 import pandas as pd
 import sklearn
 
@@ -110,6 +111,37 @@ def add_labels(ranked: pd.DataFrame, points: pd.DataFrame) -> pd.DataFrame:
     return ranked.assign(flow=flow, is_reference=n_points < 2)
 
 
+def cheapness_label(residual_mean: float, is_reference: bool) -> str:
+    """点数を、カードで一番大きく出す言葉にする（D-58）。"""
+    # 1. りんごを1個しか見ていない？
+    if is_reference:
+        return "参考値"
+    # 2. 何割安いか計算する（マイナスなら高い）
+    wari = (1 - np.exp(residual_mean)) * 10
+    # 3. ほとんど同じ値段？
+    if abs(wari) < 0.5:
+        return "相場とほぼ同じ"
+    # 4. ふつうより高い？
+    if wari < 0:
+        return "相場より高い"
+    # 5. じゃあ、安い。四捨五入して言う
+    return f"相場より 約{int(wari + 0.5)}割安い"
+
+
+def add_prices(table: pd.DataFrame, points: pd.DataFrame) -> pd.DataFrame:
+    """一覧に、実際の値段と相場の値段（円/㎡）をつける（D-58）。"""
+    # 1. 土地の値段を、コンピュータの数字に直す
+    nedan = points.assign(log_yen=log_price(points))
+    # 2. 駅ごとに、まんなかの値段を出す
+    heikin = nedan.groupby("station_id")["log_yen"].mean()
+    # 3. 一覧の駅の順に取ってきて、円に戻す
+    actual = np.exp(table["station_id"].map(heikin))
+    # 4. 実際の値段を倍率で割って、相場に戻す
+    expected = actual / np.exp(table["residual_mean"])
+    # 5. 2つの値札を、一覧の横にはる
+    return table.assign(actual_yen=actual, expected_yen=expected)
+
+
 def load_stations(path) -> pd.DataFrame:
     """駅の表（data/stations.csv）を読む。駅IDは文字のまま（先頭の0を残す）。"""
     return pd.read_csv(path, dtype={"station_id": str})
@@ -122,5 +154,5 @@ def make_list(base_id: str, max_km: float, stations: pd.DataFrame, points: pd.Da
     """
     near = stations_within(base_id, max_km, stations)
     ranked = rank_stations(near, points, folds)
-    table = add_labels(ranked, points)
+    table = add_prices(add_labels(ranked, points), points)
     return table, len(near) - len(ranked)

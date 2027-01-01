@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -9,6 +10,7 @@ from src.features import load_points
 from src.search import (
     SearchError,
     add_labels,
+    cheapness_label,
     flow_label,
     load_folds,
     make_list,
@@ -109,3 +111,12 @@ def test_d43_list_scores_match_saved():
     # 3. 1行ずつ、同じ駅の点数と比べる
     for station_id, score in zip(table["station_id"], table["residual_mean"], strict=True):
         assert score == pytest.approx(answer[station_id], abs=1e-9)
+
+def test_d58_cheapness_label():
+    """通訳さんの答えを、人が決めた正解表と比べる（AC-01・AC-02・D-58）。"""
+    assert cheapness_label(np.log(0.63), False) == "相場より 約4割安い"
+    assert cheapness_label(np.log(0.50), False) == "相場より 約5割安い"
+    assert cheapness_label(np.log(0.97), False) == "相場とほぼ同じ"
+    assert cheapness_label(np.log(1.03), False) == "相場とほぼ同じ"
+    assert cheapness_label(np.log(1.50), False) == "相場より高い"
+    assert cheapness_label(np.log(0.68), True) == "参考値"
