@@ -5,6 +5,7 @@ import os
 import subprocess
 
 import numpy as np
+import pandas as pd
 import pytest
 from sklearn.model_selection import cross_val_predict
 
@@ -13,6 +14,7 @@ from src.features import load_points
 from src.gate import (
     ROOT,
     GateError,
+    count_reference,
     data_version,
     judge,
     oof_predict,
@@ -109,3 +111,26 @@ def test_d05_oof_matches_cross_val_predict(make_model):
     splits = make_splits(points)
     expected = cross_val_predict(make_model(), X, y, cv=splits)
     np.testing.assert_allclose(oof_predict(make_model, X, y, splits), expected, rtol=0, atol=1e-9)
+
+
+def test_ac11_count_reference_only_top10():
+    """12駅を安い順に作る。土地が1つの駅は3位・10位・11位。数えるのは10位までなので2。"""
+    singles = {3, 10, 11}
+    ids, residual = [], []
+    for rank in range(1, 13):
+        for _ in range(1 if rank in singles else 2):
+            ids.append(f"{rank:03d}")
+            residual.append(rank - 6.0)
+    points = pd.DataFrame({"station_id": ids})
+    assert count_reference(points, np.array(residual), np.zeros(len(ids))) == 2
+
+
+@pytest.mark.parametrize(
+    ("make_model", "expected"), [(lambda: build_pipeline(1.0), 0), (make_hgb, 2)], ids=["ridge", "hgb"]
+)
+def test_ac11_count_reference_real_data(make_model, expected):
+    """本物のデータ：Ridge は0駅、常識つき HGB は2駅（計画の記録と同じ）。"""
+    points = load_points(ROOT / "data" / "land_price_points.csv")
+    X, y, _ = make_xy(points)
+    oof = oof_predict(make_model, X, y, make_splits(points))
+    assert count_reference(points, y, oof) == expected

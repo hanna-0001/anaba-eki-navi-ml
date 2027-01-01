@@ -7,9 +7,12 @@ from pathlib import Path
 
 import numpy as np
 
+from src.train import station_scores
+
 # 合格の線（D-27：試す前に決めた。結果を見てから変えない）
 MIN_IMPROVE_PCT = 10
 MIN_FOLDS_WON = 4
+TOP_N = 10
 ROOT = Path(__file__).resolve().parent.parent
 # 判定の結果を変えるものだけを見る（D-32）
 WATCHED = ["src", "data/land_price_points.csv", "requirements.txt"]
@@ -61,3 +64,10 @@ def oof_predict(make_model, X, y, splits) -> np.ndarray:
         model.fit(X.iloc[train_idx], y[train_idx])  # 4
         oof[test_idx] = model.predict(X.iloc[test_idx])  # 5
     return oof  # 6
+
+
+def count_reference(points, y, oof) -> int:
+    """安い順の上位10駅のうち、土地が1つだけの駅（参考値）の数（AC-11 の③、D-06）。"""
+    scores = station_scores(points, y, oof)  # 1
+    top = scores.sort_values(["residual_mean", "station_id"]).head(TOP_N)  # 2・3
+    return int((top["n_points"] == 1).sum())  # 4・5
