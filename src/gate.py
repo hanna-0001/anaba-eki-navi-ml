@@ -5,6 +5,8 @@ import math
 import subprocess
 from pathlib import Path
 
+import numpy as np
+
 # 合格の線（D-27：試す前に決めた。結果を見てから変えない）
 MIN_IMPROVE_PCT = 10
 MIN_FOLDS_WON = 4
@@ -49,3 +51,13 @@ def data_version(path) -> str:
     """中身の SHA-256 の先頭12文字。1文字でも変わると、別の印になる（D-47）。"""
     data = Path(path).read_bytes()  # 1
     return hashlib.sha256(data).hexdigest()[:12]  # 2・3
+
+
+def oof_predict(make_model, X, y, splits) -> np.ndarray:
+    """全部の地点を、その地点の班を見ていないモデルで予想する（D-05・D-26）。"""
+    oof = np.full(len(y), np.nan)  # 1
+    for train_idx, test_idx in splits:  # 2
+        model = make_model()  # 3
+        model.fit(X.iloc[train_idx], y[train_idx])  # 4
+        oof[test_idx] = model.predict(X.iloc[test_idx])  # 5
+    return oof  # 6

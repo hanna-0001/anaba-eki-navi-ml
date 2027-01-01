@@ -4,9 +4,21 @@ import math
 import os
 import subprocess
 
+import numpy as np
 import pytest
+from sklearn.model_selection import cross_val_predict
 
-from src.gate import GateError, data_version, judge, uncommitted_changes
+from src.challengers import make_hgb
+from src.features import load_points
+from src.gate import (
+    ROOT,
+    GateError,
+    data_version,
+    judge,
+    oof_predict,
+    uncommitted_changes,
+)
+from src.train import build_pipeline, make_splits, make_xy
 
 
 @pytest.mark.parametrize(
@@ -87,3 +99,13 @@ def test_d47_data_version_follows_content(tmp_path):
     assert len(data_version(first)) == 12
     assert data_version(first) == data_version(renamed)  # 名前だけちがう → 同じ印
     assert data_version(first) != data_version(changed)  # 1文字ちがう → 別の印
+
+
+@pytest.mark.parametrize("make_model", [lambda: build_pipeline(1.0), make_hgb], ids=["ridge", "hgb"])
+def test_d05_oof_matches_cross_val_predict(make_model):
+    """公式の関数と同じ予想になる＝答えを見せた班を予想していない。"""
+    points = load_points(ROOT / "data" / "land_price_points.csv")
+    X, y, _ = make_xy(points)
+    splits = make_splits(points)
+    expected = cross_val_predict(make_model(), X, y, cv=splits)
+    np.testing.assert_allclose(oof_predict(make_model, X, y, splits), expected, rtol=0, atol=1e-9)
